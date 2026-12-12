@@ -280,7 +280,16 @@ public class MainActivity extends android.app.Activity {
         }
         @JavascriptInterface public void openSystemUpdateSettings() {
             runOnUiThread(() -> {
-                try { startActivity(new Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS)); }
+                Intent updateIntent = new Intent("android.settings.SYSTEM_UPDATE_SETTINGS");
+                ArrayList<ResolveInfo> systemHandlers = new ArrayList<>(
+                    getPackageManager().queryIntentActivities(updateIntent, PackageManager.MATCH_SYSTEM_ONLY));
+                if (systemHandlers.isEmpty()) {
+                    startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    return;
+                }
+                ResolveInfo handler = systemHandlers.get(0);
+                updateIntent.setClassName(handler.activityInfo.packageName, handler.activityInfo.name);
+                try { startActivity(updateIntent); }
                 catch (ActivityNotFoundException error) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
             });
         }
