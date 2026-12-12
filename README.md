@@ -2,6 +2,12 @@
 
 A standalone personal AI workspace built with React, TypeScript, and Vite. The browser app talks to a small Node server, which keeps the provider API key off the client.
 
+## Current features
+
+- Chat interface with browser-local conversation history.
+- Node API server that securely calls the configured OpenAI model.
+- Responsive Vite application.
+
 ## Run locally
 
 1. Install Node.js 20.6 or later.
