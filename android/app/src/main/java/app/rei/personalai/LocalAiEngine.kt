@@ -6,7 +6,9 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig\nimport com.google.ai.edge.litertlm.Message\nimport org.json.JSONArray
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import org.json.JSONArray
 import java.util.concurrent.Executors
 
 /**
