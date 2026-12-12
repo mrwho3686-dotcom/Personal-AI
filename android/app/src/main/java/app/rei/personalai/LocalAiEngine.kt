@@ -31,6 +31,7 @@ object LocalAiEngine {
         context: Context,
         modelPath: String,
         conversationId: String,
+        historyJson: String,
         userText: String,
         personality: String,
         memory: String,
