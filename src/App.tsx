@@ -38,7 +38,7 @@ declare global {
 function apiUrl(path: string) {
   const nativeBase = window.REIAndroid?.getApiBaseUrl?.() || "";
   const configuredBase = nativeBase || (import.meta as ImportMeta & { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL || "";
-  return configuredBase.replace(/\\/$/, "") + path;
+  return (configuredBase.endsWith("/") ? configuredBase.slice(0, -1) : configuredBase) + path;
 }
 function currentDeviceContext() {
   return {
