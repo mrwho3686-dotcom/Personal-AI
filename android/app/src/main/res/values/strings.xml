@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">REI</string>
+    <string name="accessibility_service_description">Optional user-enabled assistance for reading visible screen content and performing actions you explicitly request. REI does not silently control apps or bypass their security.</string>
+</resources>
