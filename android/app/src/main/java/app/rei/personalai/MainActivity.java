@@ -3,6 +3,7 @@ package app.rei.personalai;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -20,6 +21,10 @@ import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import android.content.pm.ResolveInfo;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,6 +44,9 @@ public class MainActivity extends android.app.Activity {
     private TextToSpeech textToSpeech;
     private boolean ttsReady = false;
     private String pendingNativeSpeechLanguage = "en-US";
+    private volatile String pendingBackupPayload;
+    private static final int REQUEST_CREATE_BACKUP = 4103;
+    private static final int REQUEST_RESTORE_BACKUP = 4104;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -110,6 +118,57 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_CREATE_BACKUP) {
+            String payload = pendingBackupPayload;
+            pendingBackupPayload = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || payload == null) {
+                dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Backup cancelled.");
+                return;
+            }
+            try {
+                String envelope = app.rei.personalai.maintenance.MaintenanceManager.createBackupEnvelope(payload);
+                try (OutputStream output = getContentResolver().openOutputStream(data.getData(), "w")) {
+                    if (output == null) throw new IllegalStateException("Android could not open the selected backup destination.");
+                    output.write(envelope.getBytes(StandardCharsets.UTF_8));
+                    output.flush();
+                }
+                dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Backup saved. Its SHA-256 integrity value is embedded in the file.");
+            } catch (Exception error) {
+                dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Backup failed: " + (error.getMessage() == null ? "write error" : error.getMessage()));
+            }
+            return;
+        }
+        if (requestCode == REQUEST_RESTORE_BACKUP) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                dispatchMaintenanceCallback("onREIMaintenanceRestore", "");
+                return;
+            }
+            try (InputStream input = getContentResolver().openInputStream(data.getData());
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) throw new IllegalStateException("Android could not read the selected backup.");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 5 * 1024 * 1024 + 4096) throw new IllegalArgumentException("Backup exceeds the 5 MB limit.");
+                    output.write(buffer, 0, count);
+                }
+                String payload = app.rei.personalai.maintenance.MaintenanceManager.verifyBackupEnvelope(
+                    output.toString(StandardCharsets.UTF_8.name()));
+                dispatchMaintenanceCallback("onREIMaintenanceRestore", payload);
+            } catch (Exception error) {
+                dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Restore rejected: " + (error.getMessage() == null ? "invalid backup" : error.getMessage()));
+            }
+        }
+    }
+
+    private void dispatchMaintenanceCallback(String callback, String value) {
+        if (webView == null) return;
+        String argument = JSONObject.quote(value == null ? "" : value);
+        webView.post(() -> webView.evaluateJavascript("window." + callback + " && window." + callback + "(" + argument + ")", null));
+    }
+
     @Override public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
     }
@@ -168,6 +227,55 @@ public class MainActivity extends android.app.Activity {
     public final class ReiBridge {
         @JavascriptInterface public String getLocalDateTime() {
             return ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        }
+        @JavascriptInterface public String getMaintenanceReport() {
+            try {
+                return app.rei.personalai.maintenance.MaintenanceManager.deviceReport(MainActivity.this).toString();
+            } catch (Exception error) {
+                JSONObject failure = new JSONObject();
+                try { failure.put("error", error.getMessage() == null ? "Diagnostics unavailable." : error.getMessage()); }
+                catch (Exception ignored) { }
+                return failure.toString();
+            }
+        }
+        @JavascriptInterface public boolean createUserBackup(String payload) {
+            if (payload == null || payload.isEmpty() || payload.length() > 5 * 1024 * 1024) return false;
+            pendingBackupPayload = payload;
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                intent.putExtra(Intent.EXTRA_TITLE, "Luna-Star-Backup.json");
+                try { startActivityForResult(intent, REQUEST_CREATE_BACKUP); }
+                catch (ActivityNotFoundException error) {
+                    pendingBackupPayload = null;
+                    dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
+                }
+            });
+            return true;
+        }
+        @JavascriptInterface public boolean restoreUserBackup() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivityForResult(intent, REQUEST_RESTORE_BACKUP); }
+                catch (ActivityNotFoundException error) {
+                    dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
+                }
+            });
+            return true;
+        }
+        @JavascriptInterface public void openSystemUpdateSettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS)); }
+                catch (ActivityNotFoundException error) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+            });
+        }
+        @JavascriptInterface public void openAppDetailsSettings() {
+            runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName()))));
         }
         @JavascriptInterface public String getDeviceSummary() {
             return "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.MODEL + ")";
