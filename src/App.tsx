@@ -112,7 +112,7 @@ export default function App() {
   }
   async function sendText(contentInput: string, mode: "chat" | "song" = "chat") {
     const content = contentInput.trim(); if (!content || sending) return;
-    const openCommand = content.match(/^(?:open|visit)\\s+(https?:\\/\\/\\S+)$/i);
+    const openCommand = content.match(/^(?:open|visit)\s+(https?:\/\/\S+)$/i);
     if (openCommand) { requestOpen(openCommand[1]); setDraft(""); return; }
     const conversation = active ?? newConversation();
     const userMessage: Message = { role: "user", content };
