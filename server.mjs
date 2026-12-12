@@ -21,6 +21,10 @@ function sendJson(response, status, body) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": "https://appassets.androidplatform.net",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Vary": "Origin",
   });
   response.end(JSON.stringify(body));
 }
@@ -80,6 +84,17 @@ async function serveStatic(request, response) {
 }
 
 const server = createServer(async (request, response) => {
+  if (request.method === "OPTIONS" && request.url?.startsWith("/api/")) {
+    response.writeHead(204, {
+      "Access-Control-Allow-Origin": "https://appassets.androidplatform.net",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Max-Age": "600",
+      "Vary": "Origin",
+    }).end();
+    return;
+  }
+
   if (request.method === "GET" && request.url === "/api/health") {
     sendJson(response, 200, { configured: Boolean(process.env.OPENAI_API_KEY), model });
     return;
