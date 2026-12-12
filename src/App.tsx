@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Command, Cpu, Headphones,
-  Menu, MessageSquare, Mic, MicOff, Music2, Plus, Settings2, ShieldCheck,
+  Download, Menu, MessageSquare, Mic, MicOff, Music2, Plus, RefreshCw, Settings2, ShieldCheck, Upload,
   Sparkles, Trash2, Volume2, VolumeX, WandSparkles, X, Zap
 } from "lucide-react";
 import type { Conversation, Message } from "./types";
