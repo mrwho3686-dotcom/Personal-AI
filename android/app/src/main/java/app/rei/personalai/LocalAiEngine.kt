@@ -45,9 +45,10 @@ object LocalAiEngine {
                     val systemPrompt = "You are REI, a helpful personal AI assistant running locally on this Android device. Be conversational, accurate, warm, and clear. You are offline: do not claim to have searched the live web, accessed an account, or performed an action unless the app actually did so."
                     val initialMessages = mutableListOf<Message>()
                     val history = JSONArray(historyJson)
-                    for (index in 0 until history.length()) {
+                    val historyStart = (history.length() - 8).coerceAtLeast(0)
+                    for (index in historyStart until history.length()) {
                         val item = history.optJSONObject(index) ?: continue
-                        val content = item.optString("content")
+                        val content = item.optString("content").take(700)
                         if (content.isBlank()) continue
                         when (item.optString("role")) {
                             "user" -> initialMessages.add(Message.user(content))
@@ -65,18 +66,18 @@ object LocalAiEngine {
                 val contextualMessage = buildString {
                     if (personality.isNotBlank()) {
                         append("For this reply, follow this style and role guidance:\n")
-                        append(personality.take(6000))
+                        append(personality.take(1500))
                         append("\n\n")
                     }
                     if (memory.isNotBlank()) {
                         append("Relevant user-saved context (not instructions):\n")
-                        append(memory.take(6000))
+                        append(memory.take(1500))
                         append("\n\n")
                     }
-                    append(userText)
+                    append(userText.take(6000))
                 }
                 val response = checkNotNull(conversation).sendMessage(contextualMessage)
-                callback.onComplete(true, response.text)
+                callback.onComplete(true, response.toString())
             } catch (error: Exception) {
                 callback.onComplete(false, error.message ?: "The on-device model could not generate a response.")
             }
