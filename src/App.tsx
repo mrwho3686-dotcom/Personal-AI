@@ -19,6 +19,36 @@ type SpeechRecognitionLike = {
   start(): void; stop(): void;
 };
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+declare global {
+  interface Window {
+    REIAndroid?: {
+      getLocalDateTime(): string;
+      getDeviceSummary(): string;
+      getApiBaseUrl(): string;
+      isAccessibilityEnabled(): boolean;
+      readVisibleScreenText(): string;
+      clickVisibleText(text: string): boolean;
+      goBackInOtherApp(): boolean;
+      openAccessibilitySettings(): void;
+      openUrl(url: string): void;
+      showMessage(message: string): void;
+    };
+  }
+}
+function apiUrl(path: string) {
+  const nativeBase = window.REIAndroid?.getApiBaseUrl?.() || "";
+  const configuredBase = nativeBase || (import.meta as ImportMeta & { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL || "";
+  return configuredBase.replace(/\\/$/, "") + path;
+}
+function currentDeviceContext() {
+  return {
+    localDateTime: window.REIAndroid?.getLocalDateTime?.() || new Date().toISOString(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    device: window.REIAndroid?.getDeviceSummary?.() || "Web browser",
+    nativeAndroid: Boolean(window.REIAndroid),
+    accessibilityEnabled: window.REIAndroid?.isAccessibilityEnabled?.() || false,
+  };
+}
 
 const KEYS = {
   conversations: "personal-ai.conversations.v2",
@@ -79,7 +109,7 @@ export default function App() {
   useEffect(() => { localStorage.setItem(KEYS.settings, JSON.stringify(settings)); document.documentElement.style.setProperty("--accent", settings.accentColor); }, [settings]);
   useEffect(() => {
     setVoiceSupported(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
-    fetch("/api/health").then(r => r.json()).then((v: { configured: boolean }) => setConfigured(v.configured)).catch(() => setConfigured(false));
+    fetch(apiUrl("/api/health")).then(r => r.json()).then((v: { configured: boolean }) => setConfigured(v.configured)).catch(() => setConfigured(false));
   }, []);
   useEffect(() => () => { recognitionRef.current?.stop(); window.speechSynthesis?.cancel(); }, []);
 
@@ -131,9 +161,9 @@ export default function App() {
     setActiveId(conversation.id); setDraft(""); setError(""); setSending(true); setTab("chat");
     const memoryContext = memories.map(item => "- " + item.text).join("\n");
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      const response = await fetch(apiUrl("/api/chat"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         messages: nextMessages.slice(-20), personality: persona.prompt, personalityName: persona.name,
-        memory: memoryContext, mode
+        memory: memoryContext, mode, deviceContext: currentDeviceContext()
       }) });
       const result: { reply?: string; error?: string } = await response.json();
       if (!response.ok || !result.reply) throw new Error(result.error || "The assistant couldn't respond.");
