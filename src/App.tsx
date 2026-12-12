@@ -1,323 +1,174 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  ArrowUp,
-  Check,
-  ChevronDown,
-  Command,
-  Menu,
-  MessageSquare,
-  Plus,
-  Sparkles,
-  X,
+  ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Command, Cpu, Headphones,
+  Menu, MessageSquare, Mic, MicOff, Music2, Plus, Settings2, ShieldCheck,
+  Sparkles, Trash2, Volume2, VolumeX, WandSparkles, X, Zap
 } from "lucide-react";
 import type { Conversation, Message } from "./types";
 
-const STORAGE_KEY = "personal-ai.conversations";
-const suggestions = [
-  { title: "Plan my week", detail: "Make room for what matters", icon: "01" },
-  { title: "Untangle an idea", detail: "Think it through together", icon: "02" },
-  { title: "Write something", detail: "Start with a rough draft", icon: "03" },
+type Personality = { id: string; name: string; description: string; prompt: string };
+type Memory = { id: string; text: string; createdAt: number };
+type Tab = "chat" | "studio" | "memory" | "personalities" | "settings";
+type SpeechRecognitionResult = { transcript: string };
+type SpeechRecognitionEvent = { results: ArrayLike<ArrayLike<SpeechRecognitionResult>> };
+type SpeechRecognitionLike = {
+  lang: string; continuous: boolean; interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void; stop(): void;
+};
+type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+
+const KEYS = {
+  conversations: "personal-ai.conversations.v2",
+  personalities: "personal-ai.personalities.v1",
+  activePersonality: "personal-ai.active-personality",
+  memories: "personal-ai.memories.v1",
+  settings: "personal-ai.settings.v1",
+};
+const defaults: Personality[] = [
+  { id: "companion", name: "The Companion", description: "Warm, natural, thoughtful and easy to talk to.", prompt: "You are a warm, natural personal companion. Listen carefully, speak conversationally, use humor when it fits, and be honest about uncertainty." },
+  { id: "strategist", name: "The Strategist", description: "Direct thinking, clear plans and practical decisions.", prompt: "You are a sharp, practical strategist. Break complex problems into decisions and concrete next steps. Be candid, precise and constructive." },
+  { id: "creative", name: "The Creative", description: "Imaginative ideas, storytelling and creative collaboration.", prompt: "You are an imaginative creative partner. Explore unusual angles, vivid language and original concepts while staying useful and coherent." },
+  { id: "music", name: "The Music Producer", description: "Songwriting, arrangement, sound design and production.", prompt: "You are an expert songwriter, lyricist and music producer. Create original, memorable work. When producing songs, independently choose key, BPM, tuning, chords, bass, instrumentation, production and effects; keep lyrics separate from technical production prompts." },
 ];
+const initialSettings = { voiceEnabled: true, voiceName: "", rate: 1, pitch: 1, accent: "en-US", theme: "midnight", accentColor: "#9b8cff", autoSpeak: true };
+const speechWindow = window as SpeechWindow;
 
-function createConversation(): Conversation {
-  return {
-    id: crypto.randomUUID(),
-    title: "New conversation",
-    updatedAt: Date.now(),
-    messages: [],
-  };
+function load<T>(key: string, fallback: T): T {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
 }
-
-function readConversations(): Conversation[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return [];
-    const value: unknown = JSON.parse(stored);
-    if (!Array.isArray(value)) return [];
-    return value.filter(
-      (item): item is Conversation =>
-        item &&
-        typeof item.id === "string" &&
-        typeof item.title === "string" &&
-        typeof item.updatedAt === "number" &&
-        Array.isArray(item.messages),
-    );
-  } catch {
-    return [];
-  }
-}
-
-function formatDay(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function isToday(timestamp: number): boolean {
-  const date = new Date(timestamp);
-  const today = new Date();
-  return date.toDateString() === today.toDateString();
-}
+function newConversation(): Conversation { return { id: crypto.randomUUID(), title: "New conversation", updatedAt: Date.now(), messages: [] }; }
+function uid() { return crypto.randomUUID(); }
 
 export default function App() {
-  const [conversations, setConversations] = useState<Conversation[]>(readConversations);
-  const [activeId, setActiveId] = useState<string>(() => readConversations()[0]?.id ?? "");
+  const [conversations, setConversations] = useState<Conversation[]>(() => load(KEYS.conversations, []));
+  const [activeId, setActiveId] = useState(() => load<Conversation[]>(KEYS.conversations, [])[0]?.id ?? "");
+  const [personalities, setPersonalities] = useState<Personality[]>(() => load(KEYS.personalities, defaults));
+  const [activePersonality, setActivePersonality] = useState(() => load(KEYS.activePersonality, "companion"));
+  const [memories, setMemories] = useState<Memory[]>(() => load(KEYS.memories, []));
+  const [settings, setSettings] = useState(() => ({ ...initialSettings, ...load(KEYS.settings, {}) }));
+  const [tab, setTab] = useState<Tab>("chat");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState("");
+  const [newPersonaName, setNewPersonaName] = useState("");
+  const [newPersonaPrompt, setNewPersonaPrompt] = useState("");
+  const [studio, setStudio] = useState({ idea: "", genre: "Let the producer choose", mood: "Unexpected", energy: "Dynamic", perspective: "First person" });
+  const [pendingAction, setPendingAction] = useState<{ label: string; url: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const activeConversation = conversations.find((item) => item.id === activeId);
-  const messages = activeConversation?.messages ?? [];
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const active = conversations.find(item => item.id === activeId);
+  const messages = active?.messages ?? [];
+  const persona = personalities.find(item => item.id === activePersonality) ?? defaults[0];
 
+  useEffect(() => { localStorage.setItem(KEYS.conversations, JSON.stringify(conversations)); }, [conversations]);
+  useEffect(() => { localStorage.setItem(KEYS.personalities, JSON.stringify(personalities)); }, [personalities]);
+  useEffect(() => { localStorage.setItem(KEYS.activePersonality, JSON.stringify(activePersonality)); }, [activePersonality]);
+  useEffect(() => { localStorage.setItem(KEYS.memories, JSON.stringify(memories)); }, [memories]);
+  useEffect(() => { localStorage.setItem(KEYS.settings, JSON.stringify(settings)); document.documentElement.style.setProperty("--accent", settings.accentColor); }, [settings]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
-  }, [conversations]);
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to check assistant status.");
-        const result: { configured: boolean } = await response.json();
-        setConfigured(result.configured);
-      })
-      .catch(() => setConfigured(false));
+    setVoiceSupported(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
+    fetch("/api/health").then(r => r.json()).then((v: { configured: boolean }) => setConfigured(v.configured)).catch(() => setConfigured(false));
   }, []);
+  useEffect(() => () => { recognitionRef.current?.stop(); window.speechSynthesis?.cancel(); }, []);
 
-  useEffect(() => {
-    function onKeyDown(event: globalThis.KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        startConversation();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  function updateConversation(id: string, update: (conversation: Conversation) => Conversation) {
-    setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === id ? update(conversation) : conversation,
-      ),
-    );
+  function updateConversation(id: string, updater: (item: Conversation) => Conversation) {
+    setConversations(current => current.map(item => item.id === id ? updater(item) : item));
   }
-
   function startConversation() {
-    const conversation = createConversation();
-    setConversations((current) => [conversation, ...current]);
-    setActiveId(conversation.id);
-    setDraft("");
-    setError("");
-    setSidebarOpen(false);
-    textareaRef.current?.focus();
+    const item = newConversation();
+    setConversations(current => [item, ...current]); setActiveId(item.id); setDraft(""); setError(""); setTab("chat"); setSidebarOpen(false);
+    setTimeout(() => textareaRef.current?.focus(), 0);
   }
-
-  async function sendMessage(event?: FormEvent) {
-    event?.preventDefault();
-    const content = draft.trim();
-    if (!content || sending) return;
-
-    const conversation = activeConversation ?? createConversation();
+  function speak(text: string) {
+    if (!settings.voiceEnabled || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = Number(settings.rate); utterance.pitch = Number(settings.pitch); utterance.lang = settings.accent;
+    const voice = window.speechSynthesis.getVoices().find(v => v.name === settings.voiceName);
+    if (voice) utterance.voice = voice;
+    utterance.onstart = () => setSpeaking(true); utterance.onend = () => setSpeaking(false); utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  }
+  function toggleListening() {
+    if (listening) { recognitionRef.current?.stop(); setListening(false); return; }
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!Recognition) { setError("Speech recognition isn't supported in this browser. Try Chrome on Android, or type your message instead."); return; }
+    try {
+      const recognition = new Recognition(); recognition.lang = settings.accent; recognition.continuous = false; recognition.interimResults = false;
+      recognition.onresult = event => { const text = Array.from(event.results).map(result => result[0].transcript).join(" "); setDraft(current => current ? current + " " + text : text); };
+      recognition.onerror = event => { setListening(false); setError(event.error === "not-allowed" ? "Microphone access was blocked. Allow microphone permission for this site in your browser settings, then try again." : "Microphone error: " + event.error + ". You can still type your message."); };
+      recognition.onend = () => setListening(false);
+      recognitionRef.current = recognition; recognition.start(); setListening(true); setError("");
+    } catch { setListening(false); setError("Couldn't start the microphone. Check site permissions and try again."); }
+  }
+  async function sendText(contentInput: string, mode: "chat" | "song" = "chat") {
+    const content = contentInput.trim(); if (!content || sending) return;
+    const conversation = active ?? newConversation();
     const userMessage: Message = { role: "user", content };
     const nextMessages = [...conversation.messages, userMessage];
-    setConversations((current) => {
-      const exists = current.some((item) => item.id === conversation.id);
-      const updated = {
-        ...conversation,
-        title:
-          conversation.messages.length === 0
-            ? content.slice(0, 42) + (content.length > 42 ? "…" : "")
-            : conversation.title,
-        updatedAt: Date.now(),
-        messages: nextMessages,
-      };
-      return exists
-        ? [updated, ...current.filter((item) => item.id !== conversation.id)]
-        : [updated, ...current];
+    setConversations(current => {
+      const exists = current.some(item => item.id === conversation.id);
+      const updated = { ...conversation, title: conversation.messages.length === 0 ? content.slice(0, 42) : conversation.title, updatedAt: Date.now(), messages: nextMessages };
+      return exists ? [updated, ...current.filter(item => item.id !== conversation.id)] : [updated, ...current];
     });
-    setActiveId(conversation.id);
-    setDraft("");
-    setError("");
-    setSending(true);
-
+    setActiveId(conversation.id); setDraft(""); setError(""); setSending(true); setTab("chat");
+    const memoryContext = memories.map(item => "- " + item.text).join("\n");
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages.slice(-20) }),
-      });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        messages: nextMessages.slice(-20), personality: persona.prompt, personalityName: persona.name,
+        memory: memoryContext, mode
+      }) });
       const result: { reply?: string; error?: string } = await response.json();
-      if (!response.ok || !result.reply) {
-        throw new Error(result.error || "The assistant couldn't respond. Please try again.");
-      }
-      updateConversation(conversation.id, (current) => ({
-        ...current,
-        updatedAt: Date.now(),
-        messages: [...current.messages, { role: "assistant", content: result.reply! }],
-      }));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
-    } finally {
-      setSending(false);
-    }
+      if (!response.ok || !result.reply) throw new Error(result.error || "The assistant couldn't respond.");
+      updateConversation(conversation.id, current => ({ ...current, updatedAt: Date.now(), messages: [...current.messages, { role: "assistant", content: result.reply! }] }));
+      if (settings.autoSpeak) speak(result.reply);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again."); }
+    finally { setSending(false); }
   }
-
-  function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void sendMessage();
-    }
+  function sendMessage(event?: FormEvent) { event?.preventDefault(); void sendText(draft); }
+  function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }
+  function addMemory() { const text = memoryDraft.trim(); if (!text) return; setMemories(current => [{ id: uid(), text, createdAt: Date.now() }, ...current]); setMemoryDraft(""); }
+  function generateSong(event: FormEvent) {
+    event.preventDefault();
+    const prompt = "Create a complete original song from this brief. Concept: " + studio.idea + ". Genre direction: " + studio.genre + ". Mood: " + studio.mood + ". Energy: " + studio.energy + ". Perspective: " + studio.perspective + ". Choose the musical direction independently. Deliver a title, complete structured lyrics, then a separate concise production prompt containing key, BPM, tuning, chords, bass root, instrumentation, arrangement, vocal direction, production and effects. Keep the technical prompt separate from the lyrics and avoid cinematic/orchestral defaults unless they genuinely suit the song.";
+    void sendText(prompt, "song");
   }
+  function requestOpen(url: string) { try { const parsed = new URL(url); if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error(); setPendingAction({ label: parsed.hostname, url: parsed.href }); } catch { setError("That link isn't valid. Use a full https:// address."); } }
+  function confirmAction() { if (!pendingAction) return; window.open(pendingAction.url, "_blank", "noopener,noreferrer"); setPendingAction(null); }
+  const voiceList = useMemo(() => typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [], [settings.voiceEnabled]);
 
-  const groupedConversations = conversations.reduce<Record<string, Conversation[]>>(
-    (groups, conversation) => {
-      const group = formatDay(conversation.updatedAt);
-      (groups[group] ??= []).push(conversation);
-      return groups;
-    },
-    {},
-  );
-
-  return (
-    <main className="app-shell">
-      {sidebarOpen && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
-        <div className="brand-row">
-          <div className="brand-mark"><Sparkles size={16} strokeWidth={1.8} /></div>
-          <span className="brand-name">personal<span>.</span></span>
-          <button className="icon-button mobile-close" aria-label="Close menu" onClick={() => setSidebarOpen(false)}><X size={18} /></button>
-        </div>
-
-        <button className="new-chat-button" onClick={startConversation}>
-          <Plus size={17} />
-          <span>New conversation</span>
-          <span className="shortcut"><Command size={11} /> K</span>
-        </button>
-
-        <div className="history-heading">
-          <span>Your space</span>
-          <ChevronDown size={14} />
-        </div>
-        <nav className="conversation-list" aria-label="Conversation history">
-          {Object.entries(groupedConversations).map(([group, items]) => (
-            <section className="history-group" key={group}>
-              <h2>{group}</h2>
-              {items.map((conversation) => (
-                <button
-                  className={`conversation-link ${conversation.id === activeId ? "selected" : ""}`}
-                  key={conversation.id}
-                  onClick={() => {
-                    setActiveId(conversation.id);
-                    setSidebarOpen(false);
-                    setError("");
-                  }}
-                  title={conversation.title}
-                >
-                  <MessageSquare size={15} />
-                  <span>{conversation.title}</span>
-                </button>
-              ))}
-            </section>
-          ))}
-          {conversations.length === 0 && <p className="empty-history">Your conversations will live here.</p>}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className={`connection-card ${configured ? "is-connected" : ""}`}>
-            <span className="status-dot" />
-            <div>
-              <strong>{configured ? "Assistant ready" : "Connect your assistant"}</strong>
-              <span>{configured ? "Provider connection ready" : "Add your API key to get started"}</span>
-            </div>
-            {configured && <Check size={15} className="connection-check" />}
-          </div>
-          <div className="profile-row">
-            <div className="avatar">P</div>
-            <div className="profile-copy"><strong>Your personal space</strong><span>Just for you</span></div>
-          </div>
-        </div>
-      </aside>
-
-      <section className="workspace">
-        <header className="topbar">
-          <button className="icon-button menu-button" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button>
-          <div className="breadcrumb"><span>Personal AI</span><span className="breadcrumb-divider">/</span><span className="breadcrumb-current">{activeConversation?.title ?? "Your space"}</span></div>
-          <div className="topbar-right">
-            <span className={`topbar-status ${configured ? "ready" : ""}`}><span />{configured ? "Ready" : "Setup needed"}</span>
-            <div className="topbar-avatar">P</div>
-          </div>
-        </header>
-
-        <div className={`conversation-stage ${messages.length ? "has-messages" : ""}`}>
-          {messages.length === 0 ? (
-            <div className="welcome">
-              <div className="welcome-eyebrow"><span className="eyebrow-line" /> A LITTLE SPACE TO THINK <span className="eyebrow-line" /></div>
-              <h1>Good things start<br />with <span>a thought.</span></h1>
-              <p className="welcome-copy">A calm place to work through ideas, make plans, and get a little help with whatever's on your mind.</p>
-              <div className="suggestion-grid">
-                {suggestions.map((suggestion) => (
-                  <button className="suggestion-card" key={suggestion.title} onClick={() => {
-                    setDraft(suggestion.title === "Plan my week" ? "Help me plan my week. " : suggestion.title === "Untangle an idea" ? "I have an idea I'd like to think through: " : "Help me write something about ");
-                    textareaRef.current?.focus();
-                  }}>
-                    <span className="suggestion-number">{suggestion.icon}</span>
-                    <span className="suggestion-title">{suggestion.title}</span>
-                    <span className="suggestion-detail">{suggestion.detail}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="message-list" aria-live="polite">
-              <div className="day-divider"><span /> {activeConversation && isToday(activeConversation.updatedAt) ? "TODAY" : "CONVERSATION"} <span /></div>
-              {messages.map((message, index) => (
-                <article className={`message-row ${message.role}`} key={`${activeId}-${index}`}>
-                  <div className={`message-avatar ${message.role === "assistant" ? "assistant-avatar" : ""}`}>
-                    {message.role === "assistant" ? <Sparkles size={14} /> : "P"}
-                  </div>
-                  <div className="message-body">
-                    <span className="message-author">{message.role === "assistant" ? "Personal AI" : "You"}</span>
-                    <p>{message.content}</p>
-                  </div>
-                </article>
-              ))}
-              {sending && (
-                <article className="message-row assistant">
-                  <div className="message-avatar assistant-avatar"><Sparkles size={14} /></div>
-                  <div className="message-body"><span className="message-author">Personal AI</span><div className="typing-indicator"><i /><i /><i /></div></div>
-                </article>
-              )}
-              <div className="message-end" />
-            </div>
-          )}
-        </div>
-
-        <div className="composer-wrap">
-          {error && <div className="error-banner" role="alert">{error}</div>}
-          <form className="composer" onSubmit={(event) => void sendMessage(event)}>
-            <textarea
-              ref={textareaRef}
-              aria-label="Message Personal AI"
-              placeholder="Ask anything, or just start thinking out loud..."
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={onComposerKeyDown}
-              rows={1}
-              maxLength={10000}
-            />
-            <div className="composer-footer">
-              <span className="composer-hint"><span className="hint-key">↵</span> to send <span className="hint-divider">·</span> <span className="hint-key">⇧ ↵</span> for a new line</span>
-              <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Send message">
-                {sending ? <span className="send-loading" /> : <ArrowUp size={17} strokeWidth={2.2} />}
-              </button>
-            </div>
-          </form>
-          <p className="privacy-note"><span className="privacy-lock">◆</span> Your conversations are saved in this browser. Responses are powered by your configured AI provider.</p>
-        </div>
-      </section>
-    </main>
-  );
+  const nav = [{ id: "chat" as Tab, label: "Conversations", icon: MessageSquare }, { id: "studio" as Tab, label: "Music studio", icon: Music2 }, { id: "memory" as Tab, label: "Memory", icon: BookOpen }, { id: "personalities" as Tab, label: "Personalities", icon: WandSparkles }, { id: "settings" as Tab, label: "Control center", icon: Settings2 }];
+  return <main className="app-shell">
+    {sidebarOpen && <button className="mobile-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
+    <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <div className="brand-row"><div className="brand-mark"><Sparkles size={17}/></div><span className="brand-name">PERSONAL<span> AI</span></span><button className="icon-button mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X/></button></div>
+      <button className="new-chat-button" onClick={startConversation}><Plus size={17}/><span>New conversation</span><span className="shortcut"><Command size={11}/> K</span></button>
+      <div className="history-heading">YOUR WORKSPACE <ChevronDown size={14}/></div>
+      <nav className="main-nav">{nav.map(item => <button key={item.id} className={`nav-link ${tab === item.id ? "selected" : ""}`} onClick={() => { setTab(item.id); setSidebarOpen(false); }}><item.icon size={16}/>{item.label}{item.id === "memory" && memories.length > 0 && <span className="nav-count">{memories.length}</span>}</button>)}</nav>
+      <div className="history-heading">RECENT CHATS</div>
+      <nav className="conversation-list">{conversations.slice(0, 20).map(item => <button key={item.id} className={`conversation-link ${item.id === activeId && tab === "chat" ? "selected" : ""}`} onClick={() => { setActiveId(item.id); setTab("chat"); setSidebarOpen(false); }}><MessageSquare size={14}/><span>{item.title}</span></button>)}{!conversations.length && <p className="empty-history">Your conversations will appear here.</p>}</nav>
+      <div className="sidebar-bottom"><div className={`connection-card ${configured ? "is-connected" : ""}`}><span className="status-dot"/><div><strong>{configured ? "AI connection ready" : "API setup required"}</strong><span>{configured ? "Secure server connection" : "Add a server API key"}</span></div>{configured && <Check size={15}/>}</div><div className="profile-row"><div className="avatar">P</div><div className="profile-copy"><strong>Private workspace</strong><span>Memory stays in this browser</span></div></div></div>
+    </aside>
+    <section className="workspace">
+      <header className="topbar"><button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="breadcrumb"><span>PERSONAL AI</span><span className="breadcrumb-divider">/</span><span className="breadcrumb-current">{nav.find(item => item.id === tab)?.label}</span></div><div className="topbar-right"><span className={`topbar-status ${configured ? "ready" : ""}`}><span/>{configured ? "Online" : "Setup needed"}</span><span className="persona-chip"><Sparkles size={13}/>{persona.name}</span></div></header>
+      {tab === "chat" && <><div className={`conversation-stage ${messages.length ? "has-messages" : ""}`}>
+        {!messages.length ? <div className="welcome"><div className="welcome-eyebrow"><span className="eyebrow-line"/> YOUR VOICE. YOUR INTELLIGENCE. <span className="eyebrow-line"/></div><div className="voice-orb"><div className="orb-core"><AudioLines size={34}/></div></div><h1>Your world.<br/><span>One conversation away.</span></h1><p className="welcome-copy">Talk naturally, create boldly, and build an assistant that thinks and responds your way.</p><div className="quick-actions"><button onClick={() => { setTab("studio"); }}><Music2 size={15}/> Create music</button><button onClick={() => setTab("personalities")}><WandSparkles size={15}/> Change personality</button><button onClick={() => setTab("memory")}><BookOpen size={15}/> Manage memory</button></div></div> : <div className="message-list"><div className="day-divider"><span/> CONVERSATION <span/></div>{messages.map((message, index) => <article className={`message-row ${message.role}`} key={`${activeId}-${index}`}><div className={`message-avatar ${message.role === "assistant" ? "assistant-avatar" : ""}`}>{message.role === "assistant" ? <Sparkles size={14}/> : "P"}</div><div className="message-body"><div className="message-head"><span className="message-author">{message.role === "assistant" ? persona.name : "You"}</span>{message.role === "assistant" && <button className="mini-icon" aria-label="Read response aloud" onClick={() => speak(message.content)}><Volume2 size={14}/></button>}</div><p>{message.content}</p></div></article>)}{sending && <article className="message-row assistant"><div className="message-avatar assistant-avatar"><Sparkles size={14}/></div><div className="message-body"><span className="message-author">Thinking…</span><div className="typing-indicator"><i/><i/><i/></div></div></article>}</div>}
+      </div><div className="composer-wrap">{error && <div className="error-banner" role="alert">{error}</div>}<form className="composer" onSubmit={sendMessage}><textarea ref={textareaRef} aria-label="Message Personal AI" placeholder={listening ? "Listening… speak naturally" : "Talk or type anything…"} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={onComposerKeyDown} rows={1} maxLength={10000}/><div className="composer-footer"><span className="composer-hint">{listening ? "MICROPHONE ACTIVE" : voiceSupported ? "VOICE READY · ENTER TO SEND" : "TYPE TO CHAT · VOICE API UNAVAILABLE"}</span><div className="composer-actions"><button type="button" className={`mic-button ${listening ? "listening" : ""}`} onClick={toggleListening} aria-label={listening ? "Stop listening" : "Start microphone"} title={voiceSupported ? "Speak to Personal AI" : "Speech recognition unsupported"}>{listening ? <MicOff size={17}/> : <Mic size={17}/>}</button><button type="submit" className="send-button" disabled={!draft.trim() || sending} aria-label="Send message">{sending ? <span className="send-loading"/> : <ArrowUp size={17}/>}</button></div></div></form><p className="privacy-note"><ShieldCheck size={11}/> Chat history and saved memories stay in this browser. Messages are sent to your configured AI server when you chat.</p></div></>}
+      {tab === "studio" && <div className="page-scroll"><div className="page-heading"><span className="section-kicker"><Music2 size={14}/> CREATIVE WORKSPACE</span><h1>Music <span>studio.</span></h1><p>Turn a spark into a complete original track. The producer chooses the musical direction from scratch.</p></div><form className="studio-card" onSubmit={generateSong}><label>What's the song about?<textarea required rows={4} placeholder="Describe the story, feeling, a phrase, a person, or just a wild idea…" value={studio.idea} onChange={e => setStudio({...studio, idea:e.target.value})}/></label><div className="studio-grid"><label>Genre direction<select value={studio.genre} onChange={e => setStudio({...studio,genre:e.target.value})}>{["Let the producer choose","Pop / Hip-hop fusion","Alternative / Electronic","Country / Southern","R&B / Soul","Rock / Industrial","Surprise me completely"].map(v => <option key={v}>{v}</option>)}</select></label><label>Mood<select value={studio.mood} onChange={e => setStudio({...studio,mood:e.target.value})}>{["Unexpected","Defiant","Euphoric","Dark and introspective","Playful","Heartbreaking","Triumphant","Dreamlike"].map(v => <option key={v}>{v}</option>)}</select></label><label>Energy<select value={studio.energy} onChange={e => setStudio({...studio,energy:e.target.value})}>{["Dynamic","Explosive","Laid-back","Intimate","Dancefloor","Slow burn"].map(v => <option key={v}>{v}</option>)}</select></label><label>Perspective<select value={studio.perspective} onChange={e => setStudio({...studio,perspective:e.target.value})}>{["First person","Second person","Third person","Storytelling / shifting"].map(v => <option key={v}>{v}</option>)}</select></label></div><button className="primary-button" type="submit" disabled={!studio.idea.trim() || sending}><WandSparkles size={16}/> Create my song</button><p className="form-note">Lyrics and a separate technical production prompt will be returned in the chat.</p></form></div>}
+      {tab === "memory" && <div className="page-scroll"><div className="page-heading"><span className="section-kicker"><BookOpen size={14}/> PERSONAL CONTEXT</span><h1>Your <span>memory.</span></h1><p>Only remember what you explicitly save. Review or delete anything at any time.</p></div><div className="studio-card"><label>Save something for your assistant<textarea rows={3} placeholder="A preference, ongoing project, or detail you want remembered…" value={memoryDraft} onChange={e => setMemoryDraft(e.target.value)}/></label><button className="primary-button" onClick={addMemory} disabled={!memoryDraft.trim()}><Plus size={16}/> Save memory</button></div><div className="memory-list"><div className="list-title">SAVED ITEMS <span>{memories.length}</span></div>{memories.map(item => <article className="memory-item" key={item.id}><div><p>{item.text}</p><small>Saved {new Date(item.createdAt).toLocaleDateString()}</small></div><button className="mini-icon danger" aria-label="Delete memory" onClick={() => setMemories(current => current.filter(m => m.id !== item.id))}><Trash2 size={16}/></button></article>)}{!memories.length && <div className="empty-panel"><BookOpen size={22}/><strong>No saved memories yet</strong><span>Nothing is remembered until you choose to save it.</span></div>}</div><button className="text-button danger-text" onClick={() => { if (window.confirm("Delete every saved memory from this browser?")) setMemories([]); }} disabled={!memories.length}>Delete all saved memories</button></div>}
+      {tab === "personalities" && <div className="page-scroll"><div className="page-heading"><span className="section-kicker"><WandSparkles size={14}/> ASSISTANT DESIGNER</span><h1>Choose a <span>mindset.</span></h1><p>Switch how your assistant thinks, speaks and collaborates. Your custom personalities are stored locally.</p></div><div className="persona-grid">{personalities.map(item => <article className={`persona-card ${activePersonality === item.id ? "active" : ""}`} key={item.id}><div className="persona-card-icon"><Sparkles size={19}/></div><h3>{item.name}</h3><p>{item.description}</p><div className="persona-card-bottom"><button className="secondary-button" onClick={() => setActivePersonality(item.id)}>{activePersonality === item.id ? <><Check size={14}/> Active</> : "Use personality"}</button>{!defaults.some(d => d.id === item.id) && <button className="mini-icon danger" aria-label={"Delete " + item.name} onClick={() => { setPersonalities(current => current.filter(p => p.id !== item.id)); if (activePersonality === item.id) setActivePersonality("companion"); }}><Trash2 size={15}/></button>}</div></article>)}</div><div className="studio-card persona-editor"><h2>Create a personality</h2><label>Name<input value={newPersonaName} onChange={e => setNewPersonaName(e.target.value)} placeholder="e.g. The Straight Shooter"/></label><label>Personality instructions<textarea rows={4} value={newPersonaPrompt} onChange={e => setNewPersonaPrompt(e.target.value)} placeholder="Describe how this assistant should think, speak and behave…"/></label><button className="primary-button" disabled={!newPersonaName.trim() || !newPersonaPrompt.trim()} onClick={() => { setPersonalities(current => [...current, { id: uid(), name: newPersonaName.trim(), description: newPersonaPrompt.trim().slice(0,100), prompt: newPersonaPrompt.trim() }]); setNewPersonaName(""); setNewPersonaPrompt(""); }}> <Plus size={16}/> Add personality</button></div></div>}
+      {tab === "settings" && <div className="page-scroll"><div className="page-heading"><span className="section-kicker"><Settings2 size={14}/> PREFERENCES & PERMISSIONS</span><h1>Control <span>center.</span></h1><p>Fine-tune voice behavior and the look of your personal workspace.</p></div><div className="settings-card"><h2><Headphones size={17}/> Voice & speech</h2><div className="setting-row"><div><strong>Spoken responses</strong><span>Read assistant replies aloud.</span></div><input type="checkbox" checked={settings.voiceEnabled} onChange={e => setSettings({...settings,voiceEnabled:e.target.checked})}/></div><div className="setting-row"><div><strong>Speak automatically</strong><span>Speak each new response when enabled.</span></div><input type="checkbox" checked={settings.autoSpeak} onChange={e => setSettings({...settings,autoSpeak:e.target.checked})}/></div><label className="setting-field">Voice<select value={settings.voiceName} onChange={e => setSettings({...settings,voiceName:e.target.value})}><option value="">Browser default</option>{voiceList.map(v => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</select></label><label className="setting-field">Speech speed <span>{Number(settings.rate).toFixed(1)}×</span><input type="range" min="0.7" max="1.3" step="0.1" value={settings.rate} onChange={e => setSettings({...settings,rate:Number(e.target.value)})}/></label><label className="setting-field">Language / accent<select value={settings.accent} onChange={e => setSettings({...settings,accent:e.target.value})}><option value="en-US">English (United States)</option><option value="en-GB">English (United Kingdom)</option><option value="en-AU">English (Australia)</option><option value="es-US">Spanish</option></select></label><button className="secondary-button" onClick={() => speak("Hello. I'm your Personal AI assistant. Let's make something great.")}><Volume2 size={14}/> Test voice</button>{speaking && <button className="text-button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}><VolumeX size={14}/> Stop speaking</button>}</div><div className="settings-card"><h2><Cpu size={17}/> Appearance</h2><div className="setting-row"><div><strong>Accent color</strong><span>Personalize the assistant interface.</span></div><input type="color" value={settings.accentColor} onChange={e => setSettings({...settings,accentColor:e.target.value})}/></div><button className="secondary-button" onClick={() => setSettings({...initialSettings})}>Reset preferences</button></div><div className="settings-card"><h2><ShieldCheck size={17}/> Privacy & device capabilities</h2><p className="settings-copy">Conversation history, preferences and saved memories are stored in this browser. Speech recognition is handled by your browser and may send audio to its speech service. Your AI messages are sent to the server configured by the site owner.</p><p className="settings-copy">This web app can use microphone and speech APIs when your browser supports them. It cannot silently control Android, read other apps, send texts, or change device settings. Any future supported action must be shown and confirmed first.</p><div className="capability-status"><span className={voiceSupported ? "status-good" : "status-warn"}/>{voiceSupported ? "Browser speech recognition detected" : "Speech recognition unavailable in this browser"}</div><div className="capability-status"><span className={configured ? "status-good" : "status-warn"}/>{configured ? "AI server reports an API key is configured" : "AI server needs an API key configured by its operator"}</div></div></div>}
+      {error && tab !== "chat" && <div className="floating-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss"><X size={14}/></button></div>}
+    </section>
+    {pendingAction && <div className="modal-backdrop"><div className="confirm-modal"><div className="persona-card-icon"><Zap size={20}/></div><h2>Open this website?</h2><p>Personal AI is asking to open <strong>{pendingAction.label}</strong> in a new tab.</p><div className="modal-actions"><button className="secondary-button" onClick={() => setPendingAction(null)}>Cancel</button><button className="primary-button" onClick={confirmAction}>Continue</button></div></div></div>}
+  </main>;
 }
