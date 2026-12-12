@@ -6,6 +6,11 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -22,16 +27,32 @@ import androidx.webkit.WebViewAssetLoader;
 
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends android.app.Activity {
     private WebView webView;
     private PermissionRequest pendingAudioRequest;
     private WebViewAssetLoader assetLoader;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady = false;
+    private String pendingNativeSpeechLanguage = "en-US";
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         setContentView(webView);
+        textToSpeech = new TextToSpeech(this, status -> {
+            ttsReady = status == TextToSpeech.SUCCESS;
+            if (ttsReady) {
+                textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) { }
+                    @Override public void onDone(String utteranceId) { dispatchSpeechCallback("onREISpeechFinished", ""); }
+                    @Override public void onError(String utteranceId) { dispatchSpeechCallback("onREISpeechFinished", ""); }
+                });
+            }
+        });
         assetLoader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
             .build();
@@ -82,10 +103,54 @@ public class MainActivity extends android.app.Activity {
             else pendingAudioRequest.deny();
             pendingAudioRequest = null;
         }
+        if (requestCode == 4102) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNativeSpeechRecognition(pendingNativeSpeechLanguage);
+            else dispatchSpeechCallback("onREISpeechError", "Microphone permission was denied.");
+        }
     }
 
     @Override public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
+    }
+
+    private void dispatchSpeechCallback(String callback, String value) {
+        if (webView == null) return;
+        String argument = JSONObject.quote(value == null ? "" : value);
+        webView.post(() -> webView.evaluateJavascript("window." + callback + " && window." + callback + "(" + argument + ")", null));
+    }
+
+    private void startNativeSpeechRecognition(String language) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            dispatchSpeechCallback("onREISpeechError", "Android speech recognition is not available on this device.");
+            return;
+        }
+        if (speechRecognizer == null) speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) { }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float rmsdB) { }
+            @Override public void onBufferReceived(byte[] buffer) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onError(int error) { dispatchSpeechCallback("onREISpeechError", "Speech recognition stopped or failed (code " + error + ")."); }
+            @Override public void onResults(Bundle results) {
+                ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                dispatchSpeechCallback("onREISpeechResult", matches == null || matches.isEmpty() ? "" : matches.get(0));
+            }
+            @Override public void onPartialResults(Bundle partialResults) { }
+            @Override public void onEvent(int eventType, Bundle params) { }
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language == null ? "en-US" : language);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        speechRecognizer.startListening(intent);
+    }
+
+    @Override protected void onDestroy() {
+        if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
+        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
+        super.onDestroy();
     }
 
     public final class ReiBridge {
@@ -96,6 +161,31 @@ public class MainActivity extends android.app.Activity {
             return "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.MODEL + ")";
         }
         @JavascriptInterface public String getApiBaseUrl() { return BuildConfig.API_BASE_URL; }
+        @JavascriptInterface public boolean startSpeechRecognition(String language) {
+            pendingNativeSpeechLanguage = language == null ? "en-US" : language;
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 4102));
+            } else runOnUiThread(() -> startNativeSpeechRecognition(pendingNativeSpeechLanguage));
+            return true;
+        }
+        @JavascriptInterface public void stopSpeechRecognition() {
+            runOnUiThread(() -> { if (speechRecognizer != null) speechRecognizer.stopListening(); });
+        }
+        @JavascriptInterface public void speakText(String text, String language, float rate, float pitch) {
+            runOnUiThread(() -> {
+                if (!ttsReady || textToSpeech == null || text == null) {
+                    dispatchSpeechCallback("onREISpeechFinished", "");
+                    return;
+                }
+                textToSpeech.setLanguage(Locale.forLanguageTag(language == null ? "en-US" : language));
+                textToSpeech.setSpeechRate(Math.max(0.5f, Math.min(2.0f, rate)));
+                textToSpeech.setPitch(Math.max(0.5f, Math.min(2.0f, pitch)));
+                textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rei-" + System.currentTimeMillis());
+            });
+        }
+        @JavascriptInterface public void stopSpeaking() {
+            runOnUiThread(() -> { if (textToSpeech != null) textToSpeech.stop(); dispatchSpeechCallback("onREISpeechFinished", ""); });
+        }
         @JavascriptInterface public String listInstalledApps() {
             JSONArray apps = new JSONArray();
             Intent launcher = new Intent(Intent.ACTION_MAIN, null);
