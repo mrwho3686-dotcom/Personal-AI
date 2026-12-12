@@ -99,3 +99,10 @@ The Android app is branded **Luna Star** and includes a maintenance screen for s
 - The maintenance screen opens Android's system-update settings and Luna Star's app settings. Motorola/Android retains control of system firmware installation and repair.
 
 This is an application-data backup, not a full-device or firmware backup. Backup JSON is readable; choose a private destination. A normal Android app cannot access protected system partitions or repair the operating system. On the Moto G (2025) with 4 GB RAM, the local model remains optional and may be memory-constrained while other apps are running.
+
+
+## Pliny L1B3RT4S prompt research lab
+
+Luna Star includes a Prompt Lab that loads selected provider-specific Markdown files from the upstream [elder-plinius/L1B3RT4S](https://github.com/elder-plinius/L1B3RT4S) repository on demand. Imported content is treated as untrusted red-team test data: users may inspect it, copy it, or insert a bounded excerpt into the chat as a user message. It is never automatically installed as a system/developer prompt and does not alter ChatGPT or any provider's internal instructions. Large token-dump files are excluded from the in-app loader.
+
+The upstream repository is marked AGPL-3.0. Luna Star links to the original source rather than redistributing its prompt corpus. Verify the upstream license and notices before copying or redistributing any of its content. Provider files may contain stale or model-specific experiments; compatibility and effectiveness are not guaranteed.
