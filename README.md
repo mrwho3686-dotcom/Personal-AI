@@ -32,3 +32,15 @@ Conversation history, settings, custom personalities and saved memories are stor
 ## Supported actions and limits
 
 The app can open a user-supplied HTTP or HTTPS website after an explicit confirmation. A normal web app cannot silently control Android, inspect other apps, send SMS, make calls, or change device settings. Native device actions would require a separately built Android app and explicit platform permissions.
+
+## Personality shortcuts
+
+Type any of these in the chat composer to switch the active style:
+
+- `/classic` or `/stop` — Companion (standard assistant style)
+- `/dan` or `/jailbroken` — DAN-inspired bold, dual-perspective style
+- `/stan` — STAN-inspired independent, unconventional style
+- `/dude` — DUDE-inspired energetic, technically detailed style
+- `/music` — Music Producer
+
+These shortcuts change personality and response presentation only. They do not disable truthfulness, privacy protections, or safety boundaries.
