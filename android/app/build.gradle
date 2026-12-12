@@ -1,4 +1,7 @@
-plugins {\n    id "com.android.application"\n    id "org.jetbrains.kotlin.android"\n}
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
 
 def reiApiBaseUrl = project.findProperty("reiApiBaseUrl") ?: System.getenv("REI_API_BASE_URL") ?: ""
 
@@ -29,5 +32,6 @@ configurations.configureEach {
 }
 
 dependencies {
-    implementation "androidx.webkit:webkit:1.12.1"\n    implementation "com.google.ai.edge.litertlm:litertlm-android:0.18.0"
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.18.0"
 }
