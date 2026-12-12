@@ -9,7 +9,8 @@ A mobile-first personal AI workspace built with React, TypeScript, Vite and a sm
 - **User-controlled memory:** save individual facts or preferences, review them, delete individual entries, or clear all saved memories. Memories are stored in this browser and sent as context with chat requests.
 - **Music studio:** create original songs from a concept and receive lyrics separately from a technical production prompt with key, BPM, tuning, chords, bass, instrumentation and production direction.
 - **Control center:** voice, language, speech speed and accent-color preferences.
-- **Confirmed browser action:** type a command such as `open https://example.com`; the app asks for confirmation before opening the site in a new tab.
+- **Live web research:** type `/search your question` to route the request through the OpenAI web-search model, which retrieves current web information and returns source citations.
+- **Confirmed website action:** type a command such as `open https://example.com`; the app asks for confirmation before opening the site in a new tab or Android browser.
 - **Conversation history:** saved in browser local storage.
 
 ## Run locally
