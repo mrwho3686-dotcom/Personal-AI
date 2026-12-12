@@ -101,8 +101,10 @@ The Android app is branded **Luna Star** and includes a maintenance screen for s
 This is an application-data backup, not a full-device or firmware backup. Backup JSON is readable; choose a private destination. A normal Android app cannot access protected system partitions or repair the operating system. On the Moto G (2025) with 4 GB RAM, the local model remains optional and may be memory-constrained while other apps are running.
 
 
-## Pliny L1B3RT4S prompt research lab
+## Pliny L1B3RT4S offline prompt library
 
-Luna Star includes a Prompt Lab that loads selected provider-specific Markdown files from the upstream [elder-plinius/L1B3RT4S](https://github.com/elder-plinius/L1B3RT4S) repository on demand. Imported content is treated as untrusted red-team test data: users may inspect it, copy it, or insert a bounded excerpt into the chat as a user message. It is never automatically installed as a system/developer prompt and does not alter ChatGPT or any provider's internal instructions. Large token-dump files are excluded from the in-app loader.
+Luna Star bundles all 38 `.mkd` prompt-library files from the upstream [elder-plinius/L1B3RT4S](https://github.com/elder-plinius/L1B3RT4S) snapshot at commit `f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6`, including TOKENADE. The 23.4 MB `TOKEN80M8.mkd` token dump is intentionally excluded to keep the Android package practical. The two bundled JSON assets are loaded locally on first use; browsing the library does not require network access.
 
-The upstream repository is marked AGPL-3.0. Luna Star links to the original source rather than redistributing its prompt corpus. Verify the upstream license and notices before copying or redistributing any of its content. Provider files may contain stale or model-specific experiments; compatibility and effectiveness are not guaranteed.
+Imported prompt text is untrusted research material. Users may inspect it, copy it, or insert a bounded excerpt into a chat as user-level test input. It is never automatically installed as a system/developer prompt and cannot alter ChatGPT or any provider's internal instructions. Prompts may be outdated, model-specific, ineffective, or rejected by the target model.
+
+The upstream repository supplies an AGPL-3.0 license. Luna Star includes the upstream license text at `THIRD_PARTY_LICENSES/AGPL-3.0-L1B3RT4S.txt` and attribution/scope details at `src/data/PLINY-NOTICE.md`. Retain these notices and comply with the license when redistributing builds or modified versions.
