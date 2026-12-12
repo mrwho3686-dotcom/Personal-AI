@@ -1,6 +1,7 @@
 package app.rei.personalai;
 
-import android.Manifest;\nimport android.app.ActivityManager;
+import android.Manifest;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
