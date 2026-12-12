@@ -67,6 +67,20 @@ The repository now includes a native Android shell alongside the web app:
 
 The APK build is a foundation, not a claim that every requested integration is complete. The API server must be deployed and secured before chat works in a packaged install. The app still needs staged implementation and device testing for OAuth connectors, multi-model orchestration, searchable cloud memory, richer voice conversations, and further Android capabilities. A debug APK is not a Play Store release; production distribution needs a protected signing key and a release build.
 
+### Offline on-device AI
+
+The Android app includes an optional local language model powered by Google's LiteRT-LM runtime. On Android, ordinary chat uses the local model when it is installed; it does not need an OpenAI API key and does not incur per-message hosted-model charges. The web app continues to use its configured server provider.
+
+- Runtime: `com.google.ai.edge.litertlm:litertlm-android:0.18.0`, using the CPU backend for the broadest initial device compatibility.
+- Starter model: Qwen3 0.6B, distributed as a 614 MB `.litertlm` file under Apache 2.0.
+- The app downloads the model from a pinned Hugging Face revision into its private app storage, checks the exact expected file size, and verifies SHA-256 before making it available to inference.
+- The model is downloaded after installation; it is never bundled inside the APK. Internet is needed for the first download, not for subsequent local text conversations.
+- Published Android measurements for this model show peak memory use around 2.7 GB on tested devices. Actual memory requirements and speed vary by phone, available RAM, thermal state and other running apps. Check your phone's RAM and free storage before downloading.
+- The starter model is a compact local model, not a full-size cloud model. It does not provide live web search while offline. The `/search` feature still requires a separately configured online search provider.
+- Local generation uses phone battery and processing power. There are no per-message API fees, but downloading the model uses data and storage.
+
+Open **Control center → On-device AI** in the Android app to download and verify the starter model. Keep the app open until the download completes. If the model fails verification, REI rejects the file rather than loading it.
+
 ### API key and account access
 
 A ChatGPT subscription or this assistant's internal credentials cannot be embedded or transferred into a separately installed app. REI's backend must authenticate to model providers using credentials configured by its operator, or use a separately hosted model. Provider secrets must remain server-side and must never be placed in the APK, frontend bundle, or public Git repository. Connector administrator/moderator scopes must be granted through each provider's own OAuth or authorization flow; REI cannot grant itself those privileges.
