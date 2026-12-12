@@ -1,12 +1,16 @@
 # PERSONAL AI
 
-A standalone personal AI workspace built with React, TypeScript, and Vite. The browser app talks to a small Node server, which keeps the provider API key off the client.
+A mobile-first personal AI workspace built with React, TypeScript, Vite and a small Node.js API server.
 
-## Current features
+## Features
 
-- Chat interface with browser-local conversation history.
-- Node API server that securely calls the configured OpenAI model.
-- Responsive Vite application.
+- **Voice interface:** browser speech recognition for microphone input, browser text-to-speech for spoken replies, voice selection and speed controls, microphone error handling, and text fallback.
+- **Personality designer:** built-in Companion, Strategist, Creative and Music Producer personalities, plus custom editable personalities.
+- **User-controlled memory:** save individual facts or preferences, review them, delete individual entries, or clear all saved memories. Memories are stored in this browser and sent as context with chat requests.
+- **Music studio:** create original songs from a concept and receive lyrics separately from a technical production prompt with key, BPM, tuning, chords, bass, instrumentation and production direction.
+- **Control center:** voice, language, speech speed and accent-color preferences.
+- **Confirmed browser action:** type a command such as `open https://example.com`; the app asks for confirmation before opening the site in a new tab.
+- **Conversation history:** saved in browser local storage.
 
 ## Run locally
 
@@ -17,6 +21,14 @@ A standalone personal AI workspace built with React, TypeScript, and Vite. The b
 
 The server reads `OPENAI_API_KEY`, `OPENAI_MODEL` (defaults to `gpt-4o-mini`), `PORT` (defaults to `3001`), and `HOST` (defaults to `127.0.0.1`). In development, Vite proxies `/api` requests to the Node server. For production, run `npm run build`, then `NODE_ENV=production npm start`. Set `HOST=0.0.0.0` only when your hosting platform requires it; add authentication before exposing a deployment publicly.
 
+## Android microphone notes
+
+Use the site over HTTPS (or localhost during development), open it in Chrome, and allow microphone access when prompted. Speech recognition support depends on the browser and its speech service. If the browser does not support recognition or permission is denied, typing remains available. This is push-to-talk speech recognition followed by spoken responses, not always-on wake-word listening or a continuous low-latency audio call.
+
 ## Data and privacy
 
-Conversation history is stored in the current browser's local storage. When you send a message, the latest 20 messages in that conversation are sent to the configured OpenAI API through the server. The API key is only read by the server and is never sent to the browser. Do not deploy with a real key in client-side environment variables.
+Conversation history, settings, custom personalities and saved memories are stored in this browser's local storage. The latest 20 chat messages and the saved memory text are sent to the configured server when you chat. The server keeps the provider API key off the client. Browser speech recognition may process audio using the browser vendor's speech service; audio is not stored by this app.
+
+## Supported actions and limits
+
+The app can open a user-supplied HTTP or HTTPS website after an explicit confirmation. A normal web app cannot silently control Android, inspect other apps, send SMS, make calls, or change device settings. Native device actions would require a separately built Android app and explicit platform permissions.
