@@ -42,7 +42,7 @@ object LocalAiEngine {
                 ensureEngine(context.applicationContext, modelPath)
                 if (conversation == null || activeConversationId != conversationId) {
                     closeConversation()
-                    val systemPrompt = "You are REI, a helpful personal AI assistant running locally on this Android device. Be conversational, accurate, warm, and clear. You are offline: do not claim to have searched the live web, accessed an account, or performed an action unless the app actually did so."
+                    val systemPrompt = "You are Luna Star, a helpful personal AI assistant running locally on this Android device. Be conversational, accurate, warm, and clear. You are offline: do not claim to have searched the live web, accessed an account, or performed an action unless the app actually did so."
                     val initialMessages = mutableListOf<Message>()
                     val history = JSONArray(historyJson)
                     val historyStart = (history.length() - 8).coerceAtLeast(0)
