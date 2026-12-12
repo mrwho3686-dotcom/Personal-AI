@@ -120,7 +120,7 @@ export default function App() {
   useEffect(() => { localStorage.setItem(KEYS.memories, JSON.stringify(memories)); }, [memories]);
   useEffect(() => { localStorage.setItem(KEYS.settings, JSON.stringify(settings)); document.documentElement.style.setProperty("--accent", settings.accentColor); }, [settings]);
   useEffect(() => {
-    setVoiceSupported(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
+    setVoiceSupported(Boolean(window.REIAndroid || speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
     fetch(apiUrl("/api/health")).then(r => r.json()).then((v: { configured: boolean }) => setConfigured(v.configured)).catch(() => setConfigured(false));
   }, []);
   useEffect(() => () => { recognitionRef.current?.stop(); window.speechSynthesis?.cancel(); window.REIAndroid?.stopSpeaking(); }, []);
