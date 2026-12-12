@@ -44,3 +44,32 @@ Type any of these in the chat composer to switch the active style:
 - `/music` — Music Producer
 
 These shortcuts change personality and response presentation only. They do not disable truthfulness, privacy protections, or safety boundaries.
+
+## REI Android app (foundation in progress)
+
+The repository now includes a native Android shell alongside the web app:
+
+- Android project under `android/`, built with Gradle and Java 17.
+- Local web assets are bundled into the APK; the Android WebView uses AndroidX WebViewAssetLoader rather than loading a remote page.
+- Android runtime microphone permission is requested when the web voice interface asks for audio capture.
+- A user-enabled Accessibility Service is declared for on-demand reading of visible screen text and explicit UI actions. It performs no background screen-content collection. Android settings must be used to enable it, and individual apps may block access or automation.
+- Native bridge exposes device model/version, local date/time, accessibility status, visible-screen reading, visible-text click, back action and external URL opening.
+- The Android build workflow creates a debug APK artifact in GitHub Actions.
+
+### Build the APK
+
+1. Install Node.js 20+, Java 17 and Gradle 8.9.
+2. Set `REI_API_BASE_URL` to the HTTPS URL of the separately deployed, authenticated REI API server (or set the GitHub Actions repository variable of the same name).
+3. Run `npm install` and `npm run build:android`.
+4. Run `gradle --no-daemon -p android assembleDebug`.
+5. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+The APK build is a foundation, not a claim that every requested integration is complete. The API server must be deployed and secured before chat works in a packaged install. The app still needs staged implementation and device testing for OAuth connectors, multi-model orchestration, searchable cloud memory, richer voice conversations, and further Android capabilities. A debug APK is not a Play Store release; production distribution needs a protected signing key and a release build.
+
+### API key and account access
+
+A ChatGPT subscription or this assistant's internal credentials cannot be embedded or transferred into a separately installed app. REI's backend must authenticate to model providers using credentials configured by its operator, or use a separately hosted model. Provider secrets must remain server-side and must never be placed in the APK, frontend bundle, or public Git repository. Connector administrator/moderator scopes must be granted through each provider's own OAuth or authorization flow; REI cannot grant itself those privileges.
+
+### Android permission boundaries
+
+Android does not offer a safe universal permission that grants every app's data and administrator controls. REI requests only the permissions required for each feature. Accessibility access is opt-in in Android Settings and is limited by Android and the target app. File access should use the Android system document picker; contacts, calendar, notifications and other sensitive capabilities require their own explicit permissions or special-access settings. Banking, password, protected content and app security restrictions must not be bypassed.
