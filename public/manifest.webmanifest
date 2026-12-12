@@ -1,0 +1,19 @@
+{
+  "name": "PERSONAL AI",
+  "short_name": "PERSONAL AI",
+  "description": "Your voice-first personal AI workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0c15",
+  "theme_color": "#0c0c15",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
