@@ -42,7 +42,7 @@ declare global {
       getDeviceRamMb(): number;
       downloadLocalModel(): boolean;
       cancelLocalModelDownload(): void;
-      generateLocalResponse(conversationId: string, message: string, personality: string, memory: string): boolean;
+      generateLocalResponse(conversationId: string, historyJson: string, message: string, personality: string, memory: string): boolean;
     };
     onREIModelDownloadProgress?: (percent: number) => void;
     onREIModelDownloadComplete?: (result: string) => void;
@@ -230,7 +230,7 @@ export default function App() {
           localReply = await new Promise<string>((resolve, reject) => {
             window.onREILocalAIResult = resolve;
             window.onREILocalAIError = message => reject(new Error(message));
-            const accepted = window.REIAndroid?.generateLocalResponse(conversation.id, content, persona.prompt, memoryContext);
+            const accepted = window.REIAndroid?.generateLocalResponse(conversation.id, JSON.stringify(conversation.messages.slice(-18)), content, persona.prompt, memoryContext);
             if (!accepted) reject(new Error("REI could not start the local model. Check the model installation and try again."));
           });
         } finally {
