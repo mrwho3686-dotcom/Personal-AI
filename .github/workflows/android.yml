@@ -2,7 +2,7 @@ name: REI Android build
 
 on:
   push:
-    branches: [main, feature/rei-android-foundation]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,7 +23,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: npm install
+      - run: npm ci
+      - run: npm test
       - run: npm run build:android
         env:
           REI_API_BASE_URL: ${{ vars.REI_API_BASE_URL }}
