@@ -5,8 +5,6 @@ import {
   Sparkles, Trash2, Volume2, VolumeX, WandSparkles, X, Zap
 } from "lucide-react";
 import type { Conversation, Message } from "./types";
-import "./data/pliny-prompts-part1.json";
-import "./data/pliny-prompts-part2.json";
 
 type Personality = { id: string; name: string; description: string; prompt: string };
 type Memory = { id: string; text: string; createdAt: number };
