@@ -88,3 +88,14 @@ A ChatGPT subscription or this assistant's internal credentials cannot be embedd
 ### Android permission boundaries
 
 Android does not offer a safe universal permission that grants every app's data and administrator controls. REI requests only the permissions required for each feature. Accessibility access is opt-in in Android Settings and is limited by Android and the target app. File access should use the Android system document picker; contacts, calendar, notifications and other sensitive capabilities require their own explicit permissions or special-access settings. Banking, password, protected content and app security restrictions must not be bypassed.
+
+## Luna Star maintenance center
+
+The Android app is branded **Luna Star** and includes a maintenance screen for supported Android devices.
+
+- Read-only diagnostics use Android public APIs for memory, available storage, battery state, Android build details and validated network connectivity. Device identifiers such as IMEI and eSIM EID are deliberately excluded.
+- User-selected backup exports Luna Star conversations, personalities, memories and preferences through Android's Storage Access Framework. The backup includes a SHA-256 integrity value and is verified before restore.
+- Restore validates the entire backup payload before replacing any browser-storage values. The user must confirm the restore.
+- The maintenance screen opens Android's system-update settings and Luna Star's app settings. Motorola/Android retains control of system firmware installation and repair.
+
+This is an application-data backup, not a full-device or firmware backup. Backup JSON is readable; choose a private destination. A normal Android app cannot access protected system partitions or repair the operating system. On the Moto G (2025) with 4 GB RAM, the local model remains optional and may be memory-constrained while other apps are running.
