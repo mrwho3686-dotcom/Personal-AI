@@ -1,6 +1,6 @@
 package app.rei.personalai;
 
-import android.Manifest;
+import android.Manifest;\nimport android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -119,6 +119,17 @@ public class MainActivity extends android.app.Activity {
         webView.post(() -> webView.evaluateJavascript("window." + callback + " && window." + callback + "(" + argument + ")", null));
     }
 
+    private void dispatchLocalAiCallback(String callback, String value) {
+        if (webView == null) return;
+        String argument = JSONObject.quote(value == null ? "" : value);
+        webView.post(() -> webView.evaluateJavascript("window." + callback + " && window." + callback + "(" + argument + ")", null));
+    }
+
+    private void dispatchModelProgress(int percent) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript("window.onREIModelDownloadProgress && window.onREIModelDownloadProgress(" + percent + ")", null));
+    }
+
     private void startNativeSpeechRecognition(String language) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             dispatchSpeechCallback("onREISpeechError", "Android speech recognition is not available on this device.");
@@ -161,6 +172,46 @@ public class MainActivity extends android.app.Activity {
             return "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.MODEL + ")";
         }
         @JavascriptInterface public String getApiBaseUrl() { return BuildConfig.API_BASE_URL; }
+        @JavascriptInterface public boolean isLocalModelInstalled() {
+            return LocalModelManager.isInstalled(MainActivity.this);
+        }
+        @JavascriptInterface public long getDeviceRamMb() {
+            ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(info);
+            return info.totalMem / (1024L * 1024L);
+        }
+        @JavascriptInterface public boolean downloadLocalModel() {
+            return LocalModelManager.startDownload(MainActivity.this, new LocalModelManager.Callback() {
+                @Override public void onProgress(int percent) { dispatchModelProgress(percent); }
+                @Override public void onComplete(boolean success, String message) {
+                    dispatchLocalAiCallback("onREIModelDownloadComplete", (success ? "OK:" : "ERROR:") + message);
+                }
+            });
+        }
+        @JavascriptInterface public void cancelLocalModelDownload() {
+            LocalModelManager.cancelDownload();
+        }
+        @JavascriptInterface public boolean generateLocalResponse(String conversationId, String message, String personality, String memory) {
+            if (!LocalModelManager.isInstalled(MainActivity.this)) {
+                dispatchLocalAiCallback("onREILocalAIError", "Download the offline AI model in Control center before chatting without an API.");
+                return false;
+            }
+            if (message == null || message.trim().isEmpty() || message.length() > 10000) {
+                dispatchLocalAiCallback("onREILocalAIError", "The message is empty or too long.");
+                return false;
+            }
+            LocalAiEngine.send(
+                MainActivity.this,
+                LocalModelManager.getModelFile(MainActivity.this).getAbsolutePath(),
+                conversationId == null ? "default" : conversationId,
+                message,
+                personality == null ? "" : personality,
+                memory == null ? "" : memory,
+                (success, value) -> dispatchLocalAiCallback(success ? "onREILocalAIResult" : "onREILocalAIError", value)
+            );
+            return true;
+        }
         @JavascriptInterface public boolean startSpeechRecognition(String language) {
             pendingNativeSpeechLanguage = language == null ? "en-US" : language;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
