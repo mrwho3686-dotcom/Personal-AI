@@ -272,17 +272,26 @@ export default function App() {
     setActiveId(conversation.id); setDraft(""); setError(""); setSending(true); setTab("chat");
     const memoryContext = memories.map(item => "- " + item.text).join("\n");
     try {
-      if (window.REIAndroid && effectiveMode !== "research") {
-        if (!window.REIAndroid.isLocalModelInstalled()) {
-          throw new Error("The offline AI model is not installed yet. Open Control center → On-device AI and download the model first.");
-        }
+      if (window.REIAndroid && effectiveMode !== "research" && window.REIAndroid.isLocalModelInstalled()) {
         let localReply = "";
         try {
           localReply = await new Promise<string>((resolve, reject) => {
-            window.onREILocalAIResult = resolve;
-            window.onREILocalAIError = message => reject(new Error(message));
+            let settled = false;
+            const timer = window.setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              reject(new Error("The offline model took too long to respond. Close other apps to free memory, then try again."));
+            }, 90000);
+            const finish = (callback: (value: string) => void, value: string) => {
+              if (settled) return;
+              settled = true;
+              window.clearTimeout(timer);
+              callback(value);
+            };
+            window.onREILocalAIResult = reply => finish(resolve, reply);
+            window.onREILocalAIError = message => finish(reject, message || "The offline model could not generate a reply.");
             const accepted = window.REIAndroid?.generateLocalResponse(conversation.id, JSON.stringify(conversation.messages.slice(-18)), content, persona.prompt, memoryContext);
-            if (!accepted) reject(new Error("REI could not start the local model. Check the model installation and try again."));
+            if (!accepted) finish(reject, "Luna Star could not start the offline model. Check its installation and available memory.");
           });
         } finally {
           delete window.onREILocalAIResult;
@@ -292,13 +301,24 @@ export default function App() {
         if (settings.autoSpeak) speak(localReply);
         return;
       }
-      if (window.REIAndroid && effectiveMode === "research") {
-        throw new Error("Live web research needs an online search provider. The offline model does not browse the internet.");
+      if (window.REIAndroid && effectiveMode === "research" && !configured) {
+        throw new Error("Live research is an online feature and no cloud AI connection is configured. Offline chat remains available when the on-device model is installed.");
       }
-      const response = await fetch(apiUrl("/api/chat"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      if (window.REIAndroid && effectiveMode !== "research" && !window.REIAndroid.isLocalModelInstalled() && !configured) {
+        throw new Error("No API key is needed for offline chat. Install the on-device model in Control center → Offline AI to use Luna Star without a cloud account.");
+      }
+      const controller = new AbortController();
+      const requestTimer = window.setTimeout(() => controller.abort(), 45000);
+      let response: Response;
+      try {
+        response = await fetch(apiUrl("/api/chat"), { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         messages: nextMessages.slice(-20), personality: persona.prompt, personalityName: persona.name,
         memory: memoryContext, mode: effectiveMode, deviceContext: currentDeviceContext()
-      }) });
+        }) });
+      } catch (requestError) {
+        if (requestError instanceof DOMException && requestError.name === "AbortError") throw new Error("The AI connection timed out after 45 seconds. Check the server connection or switch to offline chat.");
+        throw requestError;
+      } finally { window.clearTimeout(requestTimer); }
       const result: { reply?: string; error?: string } = await response.json();
       if (!response.ok || !result.reply) throw new Error(result.error || "The assistant couldn't respond.");
       updateConversation(conversation.id, current => ({ ...current, updatedAt: Date.now(), messages: [...current.messages, { role: "assistant", content: result.reply! }] }));
