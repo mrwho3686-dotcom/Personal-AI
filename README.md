@@ -23,7 +23,7 @@ The server reads `OPENAI_API_KEY`, `OPENAI_MODEL` (defaults to `gpt-4o-mini`), `
 
 ## Android microphone notes
 
-Use the site over HTTPS (or localhost during development), open it in Chrome, and allow microphone access when prompted. Speech recognition support depends on the browser and its speech service. If the browser does not support recognition or permission is denied, typing remains available. This is push-to-talk speech recognition followed by spoken responses, not always-on wake-word listening or a continuous low-latency audio call.
+Use the site over HTTPS (or localhost during development), open it in Chrome, and allow microphone access when prompted. The repository includes a web-app manifest and icon; once deployed over HTTPS, use Chrome's menu and choose Install app or Add to Home screen. Speech recognition support depends on the browser and its speech service. If the browser does not support recognition or permission is denied, typing remains available. This is push-to-talk speech recognition followed by spoken responses, not always-on wake-word listening or a continuous low-latency audio call.
 
 ## Data and privacy
 
