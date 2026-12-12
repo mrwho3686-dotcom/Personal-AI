@@ -115,6 +115,9 @@ export default function App() {
   }
   async function sendText(contentInput: string, mode: "chat" | "song" = "chat") {
     const content = contentInput.trim(); if (!content || sending) return;
+    const personaCommands: Record<string, string> = { "/classic": "companion", "/stop": "companion", "/dan": "dan", "/jailbroken": "dan", "/stan": "stan", "/dude": "dude", "/music": "music" };
+    const commandPersona = personaCommands[content.toLowerCase()];
+    if (commandPersona) { setActivePersonality(commandPersona); setError(""); setDraft(""); setTab("chat"); return; }
     const openCommand = content.match(/^(?:open|visit)\s+(https?:\/\/\S+)$/i);
     if (openCommand) { requestOpen(openCommand[1]); setDraft(""); return; }
     const conversation = active ?? newConversation();
