@@ -149,8 +149,11 @@ export default function App() {
       recognitionRef.current = recognition; recognition.start(); setListening(true); setError("");
     } catch { setListening(false); setError("Couldn't start the microphone. Check site permissions and try again."); }
   }
-  async function sendText(contentInput: string, mode: "chat" | "song" = "chat") {
-    const content = contentInput.trim(); if (!content || sending) return;
+  async function sendText(contentInput: string, mode: "chat" | "song" | "research" = "chat") {
+    let content = contentInput.trim();
+    let effectiveMode = mode;
+    if (content.toLowerCase().startsWith("/search ")) { content = content.slice(8).trim(); effectiveMode = "research"; }
+    if (!content || sending) return;
     const personaCommands: Record<string, string> = { "/classic": "companion", "/stop": "companion", "/dan": "dan", "/jailbroken": "dan", "/stan": "stan", "/dude": "dude", "/music": "music" };
     const commandPersona = personaCommands[content.toLowerCase()];
     if (commandPersona) { setActivePersonality(commandPersona); setError(""); setDraft(""); setTab("chat"); return; }
@@ -169,7 +172,7 @@ export default function App() {
     try {
       const response = await fetch(apiUrl("/api/chat"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         messages: nextMessages.slice(-20), personality: persona.prompt, personalityName: persona.name,
-        memory: memoryContext, mode, deviceContext: currentDeviceContext()
+        memory: memoryContext, mode: effectiveMode, deviceContext: currentDeviceContext()
       }) });
       const result: { reply?: string; error?: string } = await response.json();
       if (!response.ok || !result.reply) throw new Error(result.error || "The assistant couldn't respond.");
