@@ -192,7 +192,7 @@ public class MainActivity extends android.app.Activity {
         @JavascriptInterface public void cancelLocalModelDownload() {
             LocalModelManager.cancelDownload();
         }
-        @JavascriptInterface public boolean generateLocalResponse(String conversationId, String message, String personality, String memory) {
+        @JavascriptInterface public boolean generateLocalResponse(String conversationId, String historyJson, String message, String personality, String memory) {
             if (!LocalModelManager.isInstalled(MainActivity.this)) {
                 dispatchLocalAiCallback("onREILocalAIError", "Download the offline AI model in Control center before chatting without an API.");
                 return false;
@@ -205,6 +205,7 @@ public class MainActivity extends android.app.Activity {
                 MainActivity.this,
                 LocalModelManager.getModelFile(MainActivity.this).getAbsolutePath(),
                 conversationId == null ? "default" : conversationId,
+                historyJson == null ? "[]" : historyJson,
                 message,
                 personality == null ? "" : personality,
                 memory == null ? "" : memory,
