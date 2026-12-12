@@ -190,7 +190,7 @@ export default function App() {
     void sendText(prompt, "song");
   }
   function requestOpen(url: string) { try { const parsed = new URL(url); if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error(); setPendingAction({ label: parsed.hostname, url: parsed.href }); } catch { setError("That link isn't valid. Use a full https:// address."); } }
-  function confirmAction() { if (!pendingAction) return; window.open(pendingAction.url, "_blank", "noopener,noreferrer"); setPendingAction(null); }
+  function confirmAction() { if (!pendingAction) return; if (window.REIAndroid) window.REIAndroid.openUrl(pendingAction.url); else window.open(pendingAction.url, "_blank", "noopener,noreferrer"); setPendingAction(null); }
   const voiceList = useMemo(() => typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [], [settings.voiceEnabled]);
 
   const nav = [{ id: "chat" as Tab, label: "Conversations", icon: MessageSquare }, { id: "studio" as Tab, label: "Music studio", icon: Music2 }, { id: "memory" as Tab, label: "Memory", icon: BookOpen }, { id: "personalities" as Tab, label: "Personalities", icon: WandSparkles }, { id: "settings" as Tab, label: "Control center", icon: Settings2 }];
