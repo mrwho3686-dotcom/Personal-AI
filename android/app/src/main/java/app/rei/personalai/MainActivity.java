@@ -2,6 +2,7 @@ package app.rei.personalai;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.KeyguardManager;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
@@ -49,6 +50,10 @@ public class MainActivity extends android.app.Activity {
     private volatile String pendingBackupPayload;
     private static final int REQUEST_CREATE_BACKUP = 4103;
     private static final int REQUEST_RESTORE_BACKUP = 4104;
+    private static final int REQUEST_MAINTENANCE_AUTH = 4105;
+    private static final int MAINTENANCE_ACTION_BACKUP = 1;
+    private static final int MAINTENANCE_ACTION_RESTORE = 2;
+    private int pendingMaintenanceAction = 0;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -129,8 +134,61 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
+    private void authenticateMaintenance(int action) {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (keyguard == null || !keyguard.isDeviceSecure()) {
+            dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Set a PIN, pattern or password in Android screen-lock settings before using protected backup and restore.");
+            pendingBackupPayload = null;
+            return;
+        }
+        Intent credentialPrompt = keyguard.createConfirmDeviceCredentialIntent(
+            "Luna Star maintenance", "Confirm your phone screen lock to continue.");
+        if (credentialPrompt == null) {
+            dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android could not open the device-credential prompt.");
+            pendingBackupPayload = null;
+            return;
+        }
+        pendingMaintenanceAction = action;
+        startActivityForResult(credentialPrompt, REQUEST_MAINTENANCE_AUTH);
+    }
+
+    private void launchBackupPicker() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "Luna-Star-Backup.json");
+        try { startActivityForResult(intent, REQUEST_CREATE_BACKUP); }
+        catch (ActivityNotFoundException error) {
+            pendingBackupPayload = null;
+            dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
+        }
+    }
+
+    private void launchRestorePicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(intent, REQUEST_RESTORE_BACKUP); }
+        catch (ActivityNotFoundException error) {
+            dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
+        }
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_MAINTENANCE_AUTH) {
+            int action = pendingMaintenanceAction;
+            pendingMaintenanceAction = 0;
+            if (resultCode != RESULT_OK) {
+                pendingBackupPayload = null;
+                dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Device authentication was cancelled. No backup action was performed.");
+                return;
+            }
+            if (action == MAINTENANCE_ACTION_BACKUP) launchBackupPicker();
+            else if (action == MAINTENANCE_ACTION_RESTORE) launchRestorePicker();
+            return;
+        }
         if (requestCode == REQUEST_CREATE_BACKUP) {
             String payload = pendingBackupPayload;
             pendingBackupPayload = null;
@@ -252,30 +310,11 @@ public class MainActivity extends android.app.Activity {
         @JavascriptInterface public boolean createUserBackup(String payload) {
             if (payload == null || payload.isEmpty() || payload.length() > 5 * 1024 * 1024) return false;
             pendingBackupPayload = payload;
-            runOnUiThread(() -> {
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
-                intent.putExtra(Intent.EXTRA_TITLE, "Luna-Star-Backup.json");
-                try { startActivityForResult(intent, REQUEST_CREATE_BACKUP); }
-                catch (ActivityNotFoundException error) {
-                    pendingBackupPayload = null;
-                    dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
-                }
-            });
+            runOnUiThread(() -> authenticateMaintenance(MAINTENANCE_ACTION_BACKUP));
             return true;
         }
         @JavascriptInterface public boolean restoreUserBackup() {
-            runOnUiThread(() -> {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivityForResult(intent, REQUEST_RESTORE_BACKUP); }
-                catch (ActivityNotFoundException error) {
-                    dispatchMaintenanceCallback("onREIMaintenanceBackupComplete", "Android document picker is unavailable.");
-                }
-            });
+            runOnUiThread(() -> authenticateMaintenance(MAINTENANCE_ACTION_RESTORE));
             return true;
         }
         @JavascriptInterface public void openSystemUpdateSettings() {
