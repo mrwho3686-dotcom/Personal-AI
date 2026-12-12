@@ -7,7 +7,8 @@
     "dev": "concurrently \"node --env-file-if-exists=.env server.mjs\" \"vite --host 0.0.0.0\"",
     "build": "tsc -b && vite build",
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "build:android": "tsc -b && vite build --base=./ && node scripts/copy-android-assets.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
