@@ -14,6 +14,9 @@ import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.content.pm.ResolveInfo;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -93,6 +96,27 @@ public class MainActivity extends android.app.Activity {
             return "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.MODEL + ")";
         }
         @JavascriptInterface public String getApiBaseUrl() { return BuildConfig.API_BASE_URL; }
+        @JavascriptInterface public String listInstalledApps() {
+            JSONArray apps = new JSONArray();
+            Intent launcher = new Intent(Intent.ACTION_MAIN, null);
+            launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo info : getPackageManager().queryIntentActivities(launcher, 0)) {
+                try {
+                    JSONObject app = new JSONObject();
+                    app.put("packageName", info.activityInfo.packageName);
+                    app.put("label", info.loadLabel(getPackageManager()).toString());
+                    apps.put(app);
+                } catch (Exception ignored) { }
+            }
+            return apps.toString();
+        }
+        @JavascriptInterface public boolean openInstalledApp(String packageName) {
+            if (packageName == null || packageName.length() > 255 || !packageName.matches("[A-Za-z0-9_.]+")) return false;
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null) return false;
+            try { runOnUiThread(() -> startActivity(launch)); return true; }
+            catch (Exception ignored) { return false; }
+        }
         @JavascriptInterface public boolean isAccessibilityEnabled() { return ReiAccessibilityService.isConnected(); }
         @JavascriptInterface public String readVisibleScreenText() { return ReiAccessibilityService.readVisibleText(); }
         @JavascriptInterface public boolean clickVisibleText(String text) { return ReiAccessibilityService.clickVisibleText(text); }
