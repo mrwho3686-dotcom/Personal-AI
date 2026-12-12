@@ -14,6 +14,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -391,16 +392,47 @@ public class MainActivity extends android.app.Activity {
         @JavascriptInterface public void stopSpeechRecognition() {
             runOnUiThread(() -> { if (speechRecognizer != null) speechRecognizer.stopListening(); });
         }
-        @JavascriptInterface public void speakText(String text, String language, float rate, float pitch) {
+        @JavascriptInterface public String getAvailableTtsVoices() {
+            JSONArray voices = new JSONArray();
+            if (!ttsReady || textToSpeech == null || textToSpeech.getVoices() == null) return voices.toString();
+            for (Voice voice : textToSpeech.getVoices()) {
+                try {
+                    JSONObject item = new JSONObject();
+                    item.put("name", voice.getName());
+                    item.put("lang", voice.getLocale().toLanguageTag());
+                    item.put("networkRequired", voice.isNetworkConnectionRequired());
+                    item.put("quality", voice.getQuality());
+                    voices.put(item);
+                } catch (Exception ignored) { }
+            }
+            return voices.toString();
+        }
+        @JavascriptInterface public void openTtsVoiceSettings() {
+            runOnUiThread(() -> {
+                Intent install = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+                try { startActivity(install); }
+                catch (ActivityNotFoundException error) {
+                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                    catch (Exception ignored) { Toast.makeText(MainActivity.this, "Open Android Settings to manage text-to-speech voices.", Toast.LENGTH_LONG).show(); }
+                }
+            });
+        }
+        @JavascriptInterface public void speakText(String text, String language, float rate, float pitch, String voiceName) {
             runOnUiThread(() -> {
                 if (!ttsReady || textToSpeech == null || text == null) {
                     dispatchSpeechCallback("onREISpeechFinished", "");
                     return;
                 }
-                textToSpeech.setLanguage(Locale.forLanguageTag(language == null ? "en-US" : language));
+                if (voiceName != null && !voiceName.isBlank() && textToSpeech.getVoices() != null) {
+                    for (Voice voice : textToSpeech.getVoices()) {
+                        if (voiceName.equals(voice.getName())) { textToSpeech.setVoice(voice); break; }
+                    }
+                } else {
+                    textToSpeech.setLanguage(Locale.forLanguageTag(language == null ? "en-US" : language));
+                }
                 textToSpeech.setSpeechRate(Math.max(0.5f, Math.min(2.0f, rate)));
                 textToSpeech.setPitch(Math.max(0.5f, Math.min(2.0f, pitch)));
-                textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rei-" + System.currentTimeMillis());
+                textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "luna-" + System.currentTimeMillis());
             });
         }
         @JavascriptInterface public void stopSpeaking() {
