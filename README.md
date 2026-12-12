@@ -94,7 +94,7 @@ Android does not offer a safe universal permission that grants every app's data 
 The Android app is branded **Luna Star** and includes a maintenance screen for supported Android devices.
 
 - Read-only diagnostics use Android public APIs for memory, available storage, battery state, Android build details and validated network connectivity. Device identifiers such as IMEI and eSIM EID are deliberately excluded.
-- User-selected backup exports Luna Star conversations, personalities, memories and preferences through Android's Storage Access Framework. The backup includes a SHA-256 integrity value and is verified before restore.
+- User-selected backup exports Luna Star conversations, personalities, memories and preferences through Android's Storage Access Framework. Android's device-credential prompt gates backup and restore; the app does not store a separate PIN or password. The backup includes a SHA-256 integrity value and is verified before restore.
 - Restore validates the entire backup payload before replacing any browser-storage values. The user must confirm the restore.
 - The maintenance screen opens Android's system-update settings and Luna Star's app settings. Motorola/Android retains control of system firmware installation and repair.
 
