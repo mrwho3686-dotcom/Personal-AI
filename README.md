@@ -52,7 +52,7 @@ The repository now includes a native Android shell alongside the web app:
 
 - Android project under `android/`, built with Gradle and Java 17.
 - Local web assets are bundled into the APK; the Android WebView uses AndroidX WebViewAssetLoader rather than loading a remote page.
-- Android runtime microphone permission is requested when the web voice interface asks for audio capture.
+- Android runtime microphone permission is requested for native Android SpeechRecognizer input; Android TextToSpeech provides spoken replies, and starting the microphone interrupts current speech.
 - A user-enabled Accessibility Service is declared for on-demand reading of visible screen text and explicit UI actions. It performs no background screen-content collection. Android settings must be used to enable it, and individual apps may block access or automation.
 - Native bridge exposes device model/version, local date/time, accessibility status, visible-screen reading, visible-text click, back action and external URL opening.
 - The Android build workflow creates a debug APK artifact in GitHub Actions.
