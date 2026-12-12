@@ -167,13 +167,15 @@ export default function App() {
           ["memories", KEYS.memories, value => Array.isArray(value)],
           ["settings", KEYS.settings, value => Boolean(value) && typeof value === "object" && !Array.isArray(value)],
         ];
+        const restored: Array<[string, string]> = [];
         for (const [field, storageKey, validate] of entries) {
           const raw = backup[field];
           if (typeof raw !== "string") throw new Error("Backup is missing " + field + ".");
           const parsed: unknown = JSON.parse(raw);
           if (!validate(parsed)) throw new Error("Backup contains invalid " + field + " data.");
-          localStorage.setItem(storageKey, raw);
+          restored.push([storageKey, raw]);
         }
+        for (const [storageKey, raw] of restored) localStorage.setItem(storageKey, raw);
         setMaintenanceMessage("Backup integrity and data checks passed. Restoring saved data…");
         window.location.reload();
       } catch (error) {
