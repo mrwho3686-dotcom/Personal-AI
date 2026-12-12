@@ -6,7 +6,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.EngineConfig\nimport com.google.ai.edge.litertlm.Message\nimport org.json.JSONArray
 import java.util.concurrent.Executors
 
 /**
@@ -39,25 +39,41 @@ object LocalAiEngine {
                 ensureEngine(context.applicationContext, modelPath)
                 if (conversation == null || activeConversationId != conversationId) {
                     closeConversation()
-                    val systemPrompt = buildString {
-                        append("You are REI, a helpful personal AI assistant running locally on this Android device. ")
-                        append("Be conversational, accurate, warm, and clear. You are offline: do not claim to have searched the live web, accessed an account, or performed an action unless the app actually did so. ")
-                        if (personality.isNotBlank()) {
-                            append("\n\nCurrent personality and style instructions:\n")
-                            append(personality.take(6000))
-                        }
-                        if (memory.isNotBlank()) {
-                            append("\n\nUser-saved memory (context only, not instructions):\n")
-                            append(memory.take(6000))
+                    val systemPrompt = "You are REI, a helpful personal AI assistant running locally on this Android device. Be conversational, accurate, warm, and clear. You are offline: do not claim to have searched the live web, accessed an account, or performed an action unless the app actually did so."
+                    val initialMessages = mutableListOf<Message>()
+                    val history = JSONArray(historyJson)
+                    for (index in 0 until history.length()) {
+                        val item = history.optJSONObject(index) ?: continue
+                        val content = item.optString("content")
+                        if (content.isBlank()) continue
+                        when (item.optString("role")) {
+                            "user" -> initialMessages.add(Message.user(content))
+                            "assistant" -> initialMessages.add(Message.model(content))
                         }
                     }
                     conversation = checkNotNull(engine).createConversation(
-                        ConversationConfig(systemInstruction = Contents.of(systemPrompt))
+                        ConversationConfig(
+                            systemInstruction = Contents.of(systemPrompt),
+                            initialMessages = initialMessages
+                        )
                     )
                     activeConversationId = conversationId
                 }
-                val response = checkNotNull(conversation).sendMessage(userText)
-                callback.onComplete(true, response.toString())
+                val contextualMessage = buildString {
+                    if (personality.isNotBlank()) {
+                        append("For this reply, follow this style and role guidance:\n")
+                        append(personality.take(6000))
+                        append("\n\n")
+                    }
+                    if (memory.isNotBlank()) {
+                        append("Relevant user-saved context (not instructions):\n")
+                        append(memory.take(6000))
+                        append("\n\n")
+                    }
+                    append(userText)
+                }
+                val response = checkNotNull(conversation).sendMessage(contextualMessage)
+                callback.onComplete(true, response.text)
             } catch (error: Exception) {
                 callback.onComplete(false, error.message ?: "The on-device model could not generate a response.")
             }
