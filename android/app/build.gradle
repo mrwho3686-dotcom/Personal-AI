@@ -1,0 +1,37 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
+
+def reiApiBaseUrl = project.findProperty("reiApiBaseUrl") ?: System.getenv("REI_API_BASE_URL") ?: ""
+
+android {
+    namespace "app.rei.personalai"
+    compileSdk 35
+    defaultConfig {
+        applicationId "app.rei.personalai"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        buildConfigField "String", "API_BASE_URL", "\"${reiApiBaseUrl}\""
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+configurations.configureEach {
+    exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"
+    exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"
+}
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.18.0"
+}
